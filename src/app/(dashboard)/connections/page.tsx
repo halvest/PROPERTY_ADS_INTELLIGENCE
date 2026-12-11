@@ -783,8 +783,8 @@ export default function WhatsAppConnectionsPage() {
                 isId ? "Pakai WhatsApp Business, bukan WhatsApp biasa." : "Use WhatsApp Business, not regular WhatsApp.",
                 isId ? "Sales tetap membalas dari HP. Tidak perlu pindah aplikasi." : "Sales keep replying on the phone. No app switch.",
                 isId
-                  ? "Di jendela Facebook, pilih sambungkan aplikasi yang sudah ada, lalu pindai kode dari Perangkat tertaut."
-                  : "In the Facebook window, connect the existing app, then scan the code from Linked devices.",
+                  ? "Di jendela Facebook, masukkan nomor yang sudah dipakai di aplikasi WhatsApp Business, lalu ikuti verifikasi kode dan ketuk Connect di aplikasi WhatsApp Business Anda."
+                  : "In the Facebook window, enter the number already used in the WhatsApp Business app, then follow the code verification and tap Connect in your WhatsApp Business app.",
               ].map((step, index) => (
                 <li
                   key={step}

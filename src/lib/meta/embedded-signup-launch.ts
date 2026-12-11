@@ -1,9 +1,11 @@
 /**
- * Embedded Signup v5 is the current stable flow.
- * Business-app onboarding is on by default, so featureType is not sent.
- * app_only_install is omitted: it skips phone registration and the live
- * dialog rejects that feature for this login configuration.
+ * Konfigurasi "Haspro CTWA Coexistence" (1685145993022196) tercatat sebagai
+ * Embedded Signup v4 (sessionInfoVersion 3), sehingga featureType wajib
+ * dikirim untuk mengaktifkan alur onboarding aplikasi WhatsApp Business
+ * (Coexistence).
  */
 export const EMBEDDED_SIGNUP_EXTRAS = {
-  version: "v5",
+  setup: {},
+  featureType: "whatsapp_business_app_onboarding",
+  sessionInfoVersion: "3",
 } as const;

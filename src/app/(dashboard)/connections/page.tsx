@@ -350,8 +350,38 @@ export default function WhatsAppConnectionsPage() {
     }
   }, [data?.workspace?.id, isId, loadConnections, resetPendingSignup, toast]);
 
-  // Embedded Signup v5 posts WA_EMBEDDED_SIGNUP. Coexistence uses
-  // messaging_account_ids; older payloads still send waba_id.
+  const logEmbeddedSignupSession = useCallback(
+    (entry: {
+      event:
+        | "FINISH"
+        | "FINISH_ONLY_WABA"
+        | "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING"
+        | "CANCEL"
+        | "ERROR"
+        | "UNKNOWN";
+      currentStep?: string | null;
+      errorCode?: string | number | null;
+      errorMessage?: string | null;
+      sessionId?: string | null;
+      wabaId?: string | null;
+      phoneNumberId?: string | null;
+    }) => {
+      void fetch("/api/whatsapp/embedded-signup/session-log", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          workspaceId: data?.workspace?.id ?? null,
+          timestamp: new Date().toISOString(),
+          configId: META_CONFIG_ID || null,
+          ...entry,
+        }),
+      }).catch(() => undefined);
+    },
+    [data?.workspace?.id]
+  );
+
+  // Embedded Signup posts WA_EMBEDDED_SIGNUP. Coexistence uses
+  // waba_id (ES v4) or messaging_account_ids (ES v5); all session events are logged server-side.
   useEffect(() => {
     function handleMetaMessage(event: MessageEvent) {
       if (!isTrustedFacebookOrigin(event.origin)) return;
@@ -373,20 +403,37 @@ export default function WhatsAppConnectionsPage() {
           phone_number_id?: string;
           waba_id?: string;
           messaging_account_ids?: string[];
+          current_step?: string;
           error_message?: string;
+          error_code?: string | number;
+          error_id?: string;
+          session_id?: string;
+          timestamp?: string;
         };
       };
 
       if (msg.type !== "WA_EMBEDDED_SIGNUP") return;
 
+      const messagingAccountId =
+        msg.data?.waba_id ||
+        (Array.isArray(msg.data?.messaging_account_ids) ? msg.data.messaging_account_ids.find(Boolean) : undefined);
+
       if (msg.event === "CANCEL" || msg.event === "ERROR") {
+        logEmbeddedSignupSession({
+          event: msg.event,
+          currentStep: msg.data?.current_step ?? null,
+          errorCode: msg.data?.error_code ?? msg.data?.error_id ?? null,
+          errorMessage: msg.data?.error_message ?? null,
+          sessionId: msg.data?.session_id ?? null,
+          wabaId: messagingAccountId ? String(messagingAccountId) : null,
+          phoneNumberId: msg.data?.phone_number_id ? String(msg.data.phone_number_id) : null,
+        });
         resetPendingSignup();
         if (msg.event === "ERROR") {
+          const codeHint = msg.data?.error_code ? ` (Kode: ${msg.data.error_code})` : "";
+          const sessionHint = msg.data?.session_id ? ` · Session ID: ${msg.data.session_id}` : "";
           toast.error(
-            msg.data?.error_message ||
-              (isId
-                ? "Terjadi kesalahan pada alur Meta Embedded Signup. Silakan coba lagi."
-                : "An error occurred during Meta Embedded Signup. Please try again."),
+            `${msg.data?.error_message || (isId ? "Terjadi kesalahan pada alur Meta Embedded Signup. Silakan coba lagi." : "An error occurred during Meta Embedded Signup. Please try again.")}${codeHint}${sessionHint}`,
             isId ? "Otorisasi Meta Gagal" : "Meta Signup Error"
           );
         } else {
@@ -400,16 +447,36 @@ export default function WhatsAppConnectionsPage() {
         return;
       }
 
-      const messagingAccountId =
-        msg.data?.waba_id ||
-        (Array.isArray(msg.data?.messaging_account_ids) ? msg.data.messaging_account_ids.find(Boolean) : undefined);
       const isFinishEvent =
         msg.event === "FINISH" ||
         msg.event === "FINISH_ONLY_WABA" ||
         msg.event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING" ||
         Boolean(msg.data?.phone_number_id && messagingAccountId);
 
-      if (!isFinishEvent) return;
+      if (!isFinishEvent) {
+        logEmbeddedSignupSession({
+          event: "UNKNOWN",
+          currentStep: msg.data?.current_step ?? null,
+          sessionId: msg.data?.session_id ?? null,
+          wabaId: messagingAccountId ? String(messagingAccountId) : null,
+          phoneNumberId: msg.data?.phone_number_id ? String(msg.data.phone_number_id) : null,
+        });
+        return;
+      }
+
+      const normalizedFinishEvent =
+        msg.event === "FINISH" ||
+        msg.event === "FINISH_ONLY_WABA" ||
+        msg.event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING"
+          ? msg.event
+          : "FINISH";
+
+      logEmbeddedSignupSession({
+        event: normalizedFinishEvent,
+        sessionId: msg.data?.session_id ?? null,
+        wabaId: messagingAccountId ? String(messagingAccountId) : null,
+        phoneNumberId: msg.data?.phone_number_id ? String(msg.data.phone_number_id) : null,
+      });
 
       if (messagingAccountId) {
         pendingSignupRef.current.wabaId = String(messagingAccountId);
@@ -425,7 +492,7 @@ export default function WhatsAppConnectionsPage() {
 
     window.addEventListener("message", handleMetaMessage);
     return () => window.removeEventListener("message", handleMetaMessage);
-  }, [isId, resetPendingSignup, toast, tryFinalizeSignup]);
+  }, [isId, logEmbeddedSignupSession, resetPendingSignup, toast, tryFinalizeSignup]);
 
   const initFacebookSdk = useCallback(() => {
     if (!META_APP_ID || typeof window === "undefined" || !window.FB) return;

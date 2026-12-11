@@ -262,6 +262,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    console.info(
+      "[WhatsApp Embedded Signup Callback]",
+      JSON.stringify({
+        timestamp: nowIso,
+        workspaceId,
+        userId: user.id,
+        waba_id: wabaId,
+        phone_number_id: phoneNumberId,
+        integration_mode: integrationMode,
+        coexistence_enabled: coexistence.coexistenceEnabled,
+        coexistence_sync_status: coexistence.syncStatus,
+        sync_warning_count: sync.warnings.length,
+      })
+    );
+
     return NextResponse.json({
       success: true,
       connection: savedConn,
